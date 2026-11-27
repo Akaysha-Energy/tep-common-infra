@@ -1,8 +1,12 @@
-variable "hub_resource_group_name" {
-  description = "Existing shared hub resource group, verified from Azure"
-  type        = string
+variable "location" {
+  type    = string
+  default = "australiaeast"
 }
-variable "hub_vnet_name" {
-  description = "Existing shared hub VNet"
-  type        = string
-}
+variable "resource_group_name" { type = string }
+variable "vnet_name" { type = string }
+variable "vnet_cidr" { type = string }
+variable "gateway_subnet_cidr" { type = string }
+variable "public_ip_name" { type = string }
+variable "public_ip_zones" { type = list(string) }
+variable "vpn_gateway_name" { type = string }
+variable "vpn_gateway_sku" { type = string }

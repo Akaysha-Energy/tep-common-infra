@@ -1,11 +1,9 @@
-name: Common infrastructure discovery and validation
+name: Common Infra validation (no apply)
 on:
-  workflow_dispatch:
   pull_request:
-    paths:
-      - 'environments/**'
-      - 'modules/**'
-      - '.github/workflows/terraform.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -14,9 +12,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
       - name: Format
         run: terraform fmt -check -recursive
-      - name: Validate configuration (no Azure state)
+      - name: Validate
         run: |
-          terraform -chdir=environments/dev init -backend=false -input=false
-          terraform -chdir=environments/dev validate
+          for env in dev prod; do
+            terraform -chdir="environments/$env" init -backend=false -input=false
+            terraform -chdir="environments/$env" validate
+          done

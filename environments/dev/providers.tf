@@ -6,8 +6,11 @@ terraform {
       version = "~> 4.0"
     }
   }
+  backend "azurerm" {}
 }
 provider "azurerm" {
-  features {}
+  features {
+    resource_group { prevent_deletion_if_contains_resources = true }
+  }
   resource_provider_registrations = "none"
 }

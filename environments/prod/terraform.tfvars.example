@@ -1,0 +1,10 @@
+# Set approved PROD values. Do not copy DEV resource IDs or CIDRs.
+location = "australiaeast"
+resource_group_name = "REPLACE_WITH_PROD_HUB_RG"
+vnet_name = "REPLACE_WITH_PROD_HUB_VNET"
+vnet_cidr = "REPLACE_WITH_APPROVED_PROD_CIDR"
+gateway_subnet_cidr = "REPLACE_WITH_APPROVED_PROD_GATEWAY_SUBNET"
+public_ip_name = "REPLACE_WITH_PROD_PUBLIC_IP"
+public_ip_zones = ["1", "2", "3"]
+vpn_gateway_name = "REPLACE_WITH_PROD_GATEWAY"
+vpn_gateway_sku = "VpnGw2AZ"

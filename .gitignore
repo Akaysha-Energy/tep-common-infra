@@ -5,14 +5,8 @@
 *.tfvars
 !*.tfvars.example
 *.auto.tfvars
-crash.log
-crash.*.log
-.env
-.env.*
-!.env.example
-*.pem
-*.key
+*.log
+.env*
 .DS_Store
-.vscode/
 .idea/
-# Keep .terraform.lock.hcl tracked
+# Commit .terraform.lock.hcl after terraform init.

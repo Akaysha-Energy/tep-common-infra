@@ -1,2 +1,9 @@
-hub_resource_group_name = "rg-akaysha-platform-network-nonprod"
-hub_vnet_name           = "vnet-akaysha-platform-hub-nonprod"
+location = "australiaeast"
+resource_group_name = "rg-akaysha-platform-network-nonprod"
+vnet_name = "vnet-akaysha-platform-hub-nonprod"
+vnet_cidr = "10.0.0.0/16"
+gateway_subnet_cidr = "10.0.0.0/27"
+public_ip_name = "pip-vpngw-akaysha-platform-nonprod"
+public_ip_zones = ["1", "2", "3"]
+vpn_gateway_name = "vpngw-akaysha-platform-nonprod"
+vpn_gateway_sku = "VpnGw2AZ"

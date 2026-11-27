@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Read-only inventory. No Azure changes.
 set -euo pipefail
-command -v az >/dev/null || { echo 'Install Azure CLI' >&2; exit 1; }
-az account show --query '{subscription:name,id:id,tenant:tenantId}' -o json
-az network vnet list --query '[].{name:name,resourceGroup:resourceGroup,id:id,cidrs:addressSpace.addressPrefixes}' -o json
-az network vnet-gateway list --query '[].{name:name,resourceGroup:resourceGroup,id:id,gatewayType:gatewayType}' -o json
-az resource list --resource-type Microsoft.Network/dnsResolvers --query '[].{name:name,resourceGroup:resourceGroup,id:id}' -o json
-az network route-table list --query '[].{name:name,resourceGroup:resourceGroup,id:id}' -o json
-az network nsg list --query '[].{name:name,resourceGroup:resourceGroup,id:id}' -o json
+RG="rg-akaysha-platform-network-nonprod"
+VNET="vnet-akaysha-platform-hub-nonprod"
+az account show --query '{name:name,id:id,tenant:tenantId}' -o json
+az network vnet show -g "$RG" -n "$VNET" --query '{id:id,addressSpace:addressSpace.addressPrefixes}' -o json
+az network vnet subnet list -g "$RG" --vnet-name "$VNET" -o json
+az network vnet-gateway list -g "$RG" -o json
+az network public-ip list -g "$RG" -o json
+az network route-table list -g "$RG" -o json
+az network nsg list -g "$RG" -o json
+az resource list --resource-type Microsoft.Network/dnsResolvers -o json
