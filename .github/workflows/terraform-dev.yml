@@ -1,0 +1,84 @@
+name: Common Infra DEV
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'environments/**'
+      - 'modules/**'
+      - '.github/workflows/terraform-dev.yml'
+  pull_request:
+    paths:
+      - 'environments/**'
+      - 'modules/**'
+      - '.github/workflows/terraform-dev.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: common-infra-dev
+  cancel-in-progress: false
+jobs:
+  plan_apply:
+    name: DEV plan and guarded apply
+    runs-on: ubuntu-latest
+    environment: dev
+    defaults:
+      run:
+        working-directory: environments/dev
+    env:
+      ARM_USE_OIDC: 'true'
+      ARM_USE_AZUREAD: 'true'
+      ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+          terraform_wrapper: false
+      - name: Format
+        working-directory: .
+        run: terraform fmt -check -recursive
+      - name: Verify backend and init
+        env:
+          STATE_RG: ${{ vars.TF_STATE_RESOURCE_GROUP }}
+          STATE_SA: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+          STATE_CONTAINER: ${{ vars.TF_STATE_CONTAINER }}
+        run: |
+          set -euo pipefail
+          [[ "$STATE_RG" == rg-tep-common-tfstate-dev && "$STATE_SA" == sttepcommontfdev && "$STATE_CONTAINER" == tfcommonstate ]] || { echo 'Incorrect DEV backend'; exit 1; }
+          terraform init -reconfigure -input=false \
+            -backend-config="subscription_id=$ARM_SUBSCRIPTION_ID" \
+            -backend-config="resource_group_name=$STATE_RG" \
+            -backend-config="storage_account_name=$STATE_SA" \
+            -backend-config="container_name=$STATE_CONTAINER" \
+            -backend-config='key=tep-common-infra/dev.tfstate' \
+            -backend-config='use_azuread_auth=true'
+      - name: Validate
+        run: terraform validate
+      - name: Plan
+        env:
+          TF_VAR_location: ${{ vars.AZURE_LOCATION }}
+          TF_VAR_resource_group_name: ${{ vars.HUB_RESOURCE_GROUP_NAME }}
+          TF_VAR_vnet_name: ${{ vars.HUB_VNET_NAME }}
+          TF_VAR_vnet_cidr: ${{ vars.HUB_VNET_CIDR }}
+          TF_VAR_gateway_subnet_cidr: ${{ vars.GATEWAY_SUBNET_CIDR }}
+          TF_VAR_public_ip_name: ${{ vars.GATEWAY_PUBLIC_IP_NAME }}
+          TF_VAR_vpn_gateway_name: ${{ vars.VPN_GATEWAY_NAME }}
+          TF_VAR_vpn_gateway_sku: ${{ vars.VPN_GATEWAY_SKU }}
+          TF_VAR_public_ip_zones: '["1","2","3"]'
+        run: |
+          set -euo pipefail
+          terraform plan -input=false -out=tfplan
+          terraform show -json tfplan > "$RUNNER_TEMP/common-dev-plan.json"
+          jq -e '[.resource_changes[]? | select(.mode=="managed" and (.change.actions != ["no-op"]))] | length == 0' "$RUNNER_TEMP/common-dev-plan.json" >/dev/null || { echo '::error::Shared infrastructure drift or creation detected; automatic apply blocked'; exit 1; }
+      - name: Apply existing no-change plan (push only)
+        if: github.event_name == 'push'
+        run: terraform apply -input=false -auto-approve tfplan
