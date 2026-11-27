@@ -10,13 +10,21 @@ resource "azurerm_virtual_network" "hub" {
   address_space       = [var.vnet_cidr]
   lifecycle { prevent_destroy = true }
 }
+
+
 resource "azurerm_subnet" "gateway" {
   name                 = "GatewaySubnet"
   resource_group_name  = azurerm_resource_group.hub.name
   virtual_network_name = azurerm_virtual_network.hub.name
   address_prefixes     = [var.gateway_subnet_cidr]
-  lifecycle { prevent_destroy = true }
+
+  default_outbound_access_enabled = false
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
+
 resource "azurerm_public_ip" "gateway" {
   name                = var.public_ip_name
   location            = var.location
@@ -41,5 +49,12 @@ resource "azurerm_virtual_network_gateway" "hub" {
     private_ip_address_allocation = "Dynamic"
     subnet_id                     = azurerm_subnet.gateway.id
   }
-  lifecycle { prevent_destroy = true }
+  lifecycle {
+    prevent_destroy = true
+
+    ignore_changes = [
+      vpn_client_configuration,
+      custom_route
+    ]
+  }
 }
