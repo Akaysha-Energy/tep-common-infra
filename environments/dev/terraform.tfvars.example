@@ -1,0 +1,2 @@
+hub_resource_group_name = "rg-akaysha-platform-network-nonprod"
+hub_vnet_name           = "vnet-akaysha-platform-hub-nonprod"
