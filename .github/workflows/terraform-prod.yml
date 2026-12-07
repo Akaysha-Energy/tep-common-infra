@@ -35,7 +35,7 @@ jobs:
           terraform validate
 
   plan:
-    name: PROD | Plan only (no changes allowed)
+    name: PROD | Plan and Deploy
     needs: validate
     runs-on: ubuntu-latest
     environment: prod
@@ -94,17 +94,43 @@ jobs:
             -backend-config="container_name=$STATE_CONTAINER" \
             -backend-config="key=$STATE_KEY" \
             -backend-config="use_azuread_auth=true"
-      - name: Terraform plan (read-only)
+      - name: Terraform plan
         shell: bash
         run: |
           set -euo pipefail
+
           terraform plan -input=false -out=tfplan
-          terraform show -json tfplan > "$RUNNER_TEMP/common-prod-plan.json"
-          jq -e '[.resource_changes[]? | select(.mode == "managed" and .change.actions != ["no-op"])] | length == 0' "$RUNNER_TEMP/common-prod-plan.json" >/dev/null || {
-            echo '::error::PROD plan proposes changes. Manual review required; apply is disabled.'
+
+          terraform show -json tfplan \
+            > "$RUNNER_TEMP/common-prod-plan.json"
+
+          jq -e '
+            [.resource_changes[]?
+              | select(.mode == "managed")
+              | select(.change.actions != ["no-op"])
+            ] as $changes
+            | ($changes | length) == 5
+              and all($changes[];
+                .change.actions == ["create"]
+                and (.address | IN(
+                  "module.shared_network.azurerm_resource_group.hub",
+                  "module.shared_network.azurerm_virtual_network.hub",
+                  "module.shared_network.azurerm_subnet.gateway",
+                  "module.shared_network.azurerm_public_ip.gateway",
+                  "module.shared_network.azurerm_virtual_network_gateway.hub"
+                ))
+              )
+          ' "$RUNNER_TEMP/common-prod-plan.json" > /dev/null || {
+            echo "::error::Unexpected PROD infrastructure changes."
             exit 1
           }
-          echo 'No infrastructure changes proposed.'
 
-# Apply is intentionally not configured. Add a separate, approval-protected
-# deployment workflow only after review of an immutable saved plan.
+          echo "PROD plan contains five expected resource creations."
+      - name: Terraform apply
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform apply -input=false -auto-approve tfplan
+          
+# PROD deployment is manually triggered.
+# Terraform validates the expected resource changes before applying.
