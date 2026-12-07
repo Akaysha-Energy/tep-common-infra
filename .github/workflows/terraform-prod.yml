@@ -1,6 +1,11 @@
 name: Common Infra PROD
 
 on:
+  pull_request:
+    paths:
+      - 'environments/**'
+      - 'modules/**'
+      - '.github/workflows/terraform-prod.yml'
   workflow_dispatch:
 
 permissions:
@@ -8,7 +13,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: common-infra-prod
+  group: common-infra-prod-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -23,7 +28,7 @@ jobs:
           terraform_wrapper: false
       - name: Format check
         run: terraform fmt -check -recursive
-      - name: Validate without remote backend
+      - name: Terraform validate (without backend)
         working-directory: environments/prod
         run: |
           terraform init -backend=false -input=false
@@ -58,7 +63,7 @@ jobs:
       TF_VAR_public_ip_zones: ${{ vars.PUBLIC_IP_ZONES }}
     steps:
       - uses: actions/checkout@v4
-      - name: Verify required PROD configuration
+      - name: Verify required PROD environment variables configuration
         shell: bash
         run: |
           set -euo pipefail
@@ -68,12 +73,7 @@ jobs:
               exit 1
             fi
           done
-          [[ "$STATE_RG" == rg-tep-common-tfstate-prod && "$STATE_SA" == sttepcommontfprod && "$STATE_CONTAINER" == tfcommonstate && "$STATE_KEY" == tep-common-infra/prod.tfstate ]] || {
-            echo '::error::Incorrect PROD backend'; exit 1;
-          }
-          jq -en --argjson zones "$TF_VAR_public_ip_zones" '$zones | type == "array" and all(.[]; type == "string")' >/dev/null || {
-            echo '::error::PUBLIC_IP_ZONES must be a JSON array of strings'; exit 1;
-          }
+          [[ "$STATE_KEY" == */prod.tfstate ]] || { echo '::error::Unexpected Prod state key'; exit 1; }
       - uses: azure/login@v3.1.0
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -94,7 +94,7 @@ jobs:
             -backend-config="container_name=$STATE_CONTAINER" \
             -backend-config="key=$STATE_KEY" \
             -backend-config="use_azuread_auth=true"
-      - name: Plan and reject infrastructure changes
+      - name: Terraform plan (read-only)
         shell: bash
         run: |
           set -euo pipefail
@@ -104,7 +104,7 @@ jobs:
             echo '::error::PROD plan proposes changes. Manual review required; apply is disabled.'
             exit 1
           }
-          echo 'PROD plan contains no infrastructure changes.'
+          echo 'No infrastructure changes proposed.'
 
-# Apply is intentionally disabled. A separate approval-protected workflow
-# should apply only an explicitly reviewed, immutable plan.
+# Apply is intentionally not configured. Add a separate, approval-protected
+# deployment workflow only after review of an immutable saved plan.

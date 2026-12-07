@@ -52,16 +52,46 @@ ensure_role() {
     az role assignment create --assignee-object-id "$SP_ID" --assignee-principal-type ServicePrincipal --role "$role" --scope "$scope" --only-show-errors >/dev/null
   fi
 }
-HUB_RG="${COMMON_HUB_RG:-rg-akaysha-platform-network-nonprod}"
-[[ "$ENV" != dev || "$HUB_RG" == rg-akaysha-platform-network-nonprod ]] || { echo 'Unexpected DEV hub RG' >&2; exit 1; }
+
+if [[ "$ENV" == "prod" ]]; then
+  HUB_RG="${COMMON_HUB_RG:-rg-akaysha-platform-network-prod}"
+  EXPECTED_HUB_RG="rg-akaysha-platform-network-prod"
+else
+  HUB_RG="${COMMON_HUB_RG:-rg-akaysha-platform-network-nonprod}"
+  EXPECTED_HUB_RG="rg-akaysha-platform-network-nonprod"
+fi
+
+[[ "$HUB_RG" == "$EXPECTED_HUB_RG" ]] || {
+  echo "Unexpected $ENV hub RG: $HUB_RG" >&2
+  exit 1
+}
 [[ "$ENV" != prod || "${PROD_HUB_RG_APPROVED:-false}" == true ]] || { echo 'PROD hub RG must be approved first' >&2; exit 1; }
-[[ "$(az group exists --name "$HUB_RG")" == true ]] || { echo 'Hub RG missing; bootstrap network separately' >&2; exit 1; }
-ensure_role Contributor "/subscriptions/$SUB/resourceGroups/$HUB_RG"
+
+if [[ "$(az group exists --name "$HUB_RG")" != true ]]; then
+  if [[ "$ENV" == "prod" ]]; then
+    echo "PROD hub RG does not exist yet."
+    echo "Terraform will create it during an approved apply."
+  else
+    echo "DEV hub RG missing." >&2
+    exit 1
+  fi
+fi
+if [[ "$(az group exists --name "$HUB_RG")" == true ]]; then
+  ensure_role Contributor \
+    "/subscriptions/$SUB/resourceGroups/$HUB_RG"
+else
+  echo "Hub RG does not exist."
+  echo "Skipping hub RG Contributor assignment."
+  echo "Approved deployment permissions are required before apply."
+fi
 ensure_role 'Storage Blob Data Contributor' "/subscriptions/$SUB/resourceGroups/$RG/providers/Microsoft.Storage/storageAccounts/$SA/blobServices/default/containers/$CONTAINER"
 
 # Configure GitHub OIDC for the repository's actual immutable organization/repo IDs.
 # Requires GitHub CLI authenticated with read access to repository metadata.
-command -v gh >/dev/null || { echo 'Install and authenticate GitHub CLI for OIDC setup' >&2; exit 1; }
+command -v gh >/dev/null || {
+  echo 'Install and authenticate GitHub CLI for OIDC setup' >&2
+  exit 1
+}
 ORG_ID="$(gh api orgs/Akaysha-Energy --jq .id)"
 REPO_ID="$(gh api repos/Akaysha-Energy/tep-common-infra --jq .id)"
 [[ "$ORG_ID" =~ ^[0-9]+$ && "$REPO_ID" =~ ^[0-9]+$ ]] || { echo 'Invalid GitHub IDs' >&2; exit 1; }
@@ -79,8 +109,8 @@ printf '\nGitHub Actions environment variables to create in environment %s:\n' "
 printf '  AZURE_CLIENT_ID=%s\n' "$APP_ID"
 printf '  AZURE_TENANT_ID=%s\n' "$TENANT_ID"
 printf '  AZURE_SUBSCRIPTION_ID=%s\n' "$SUB"
-printf '  TF_STATE_RG=%s\n' "$RG"
-printf '  TF_STATE_SA=%s\n' "$SA"
+printf '  TF_STATE_RESOURCE_GROUP=%s\n' "$RG"
+printf '  TF_STATE_STORAGE_ACCOUNT=%s\n' "$SA"
 printf '  TF_STATE_CONTAINER=%s\n' "$CONTAINER"
 printf '  TF_STATE_KEY=%s\n' "$KEY"
 printf 'Create these under GitHub repository Settings > Environments > %s > Environment variables.\n' "$ENV"
