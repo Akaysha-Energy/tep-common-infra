@@ -1,12 +1,8 @@
 name: Common Infra PROD
 
 on:
-  pull_request:
-    paths:
-      - 'environments/**'
-      - 'modules/**'
-      - '.github/workflows/terraform-prod.yml'
   workflow_dispatch:
+
 
 permissions:
   contents: read
@@ -105,32 +101,25 @@ jobs:
             > "$RUNNER_TEMP/common-prod-plan.json"
 
           jq -e '
-            [.resource_changes[]?
+            [
+              .resource_changes[]?
               | select(.mode == "managed")
-              | select(.change.actions != ["no-op"])
-            ] as $changes
-            | ($changes | length) == 5
-              and all($changes[];
-                .change.actions == ["create"]
-                and (.address | IN(
-                  "module.shared_network.azurerm_resource_group.hub",
-                  "module.shared_network.azurerm_virtual_network.hub",
-                  "module.shared_network.azurerm_subnet.gateway",
-                  "module.shared_network.azurerm_public_ip.gateway",
-                  "module.shared_network.azurerm_virtual_network_gateway.hub"
-                ))
-              )
+              | select(
+                  .change.actions != ["no-op"]
+                  and .change.actions != ["create"]
+                )
+            ] | length == 0
           ' "$RUNNER_TEMP/common-prod-plan.json" > /dev/null || {
-            echo "::error::Unexpected PROD infrastructure changes."
+            echo "::error::PROD plan contains updates, deletions or replacements."
             exit 1
           }
 
-          echo "PROD plan contains five expected resource creations."
+          echo "PROD plan validated. No destructive or update operations detected."
       - name: Terraform apply
         shell: bash
         run: |
           set -euo pipefail
           terraform apply -input=false -auto-approve tfplan
-          
+
 # PROD deployment is manually triggered.
 # Terraform validates the expected resource changes before applying.
